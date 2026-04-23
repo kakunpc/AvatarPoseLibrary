@@ -56,6 +56,27 @@ namespace com.hhotatea.avatar_pose_library.editor
         private readonly Dictionary<string, string> _animationWarm = new();
         private readonly Dictionary<string, bool> _foldout = new();
 
+        private static string CreateTransientKey(string prefix)
+        {
+            return $"{prefix}_{Guid.NewGuid():N}".Substring(0, prefix.Length + 9);
+        }
+
+        private static string EnsureUniqueKey(string currentKey, string prefix, HashSet<string> usedKeys)
+        {
+            if (!string.IsNullOrWhiteSpace(currentKey) && usedKeys.Add(currentKey))
+            {
+                return currentKey;
+            }
+
+            string newKey;
+            do
+            {
+                newKey = CreateTransientKey(prefix);
+            } while (!usedKeys.Add(newKey));
+
+            return newKey;
+        }
+
         Texture2D GetThumbnailBuffer(PoseEntry pose)
         {
             var p = GetParameter(pose);
@@ -130,8 +151,7 @@ namespace com.hhotatea.avatar_pose_library.editor
         {
             if (String.IsNullOrWhiteSpace(pose.Parameter))
             {
-                var guid = Guid.NewGuid().ToString("N").Substring(0, 8);
-                pose.Parameter = $"pose_{guid}";
+                pose.Parameter = CreateTransientKey("pose");
             }
 
             return pose.Parameter;
@@ -141,8 +161,7 @@ namespace com.hhotatea.avatar_pose_library.editor
         {
             if (String.IsNullOrWhiteSpace(category.Parameter))
             {
-                var guid = Guid.NewGuid().ToString("N").Substring(0, 8);
-                category.Parameter = $"cat_{guid}";
+                category.Parameter = CreateTransientKey("cat");
             }
 
             return category.Parameter;
@@ -150,27 +169,34 @@ namespace com.hhotatea.avatar_pose_library.editor
 
         void SyncBuffer()
         {
-            var ps = _thumbnails.Keys.ToList();
+            var poseKeys = _thumbnails.Keys.ToList();
+            var categoryKeys = new HashSet<string>();
+            var usedPoseKeys = new HashSet<string>();
             foreach (var category in Data.categories)
             {
+                category.Parameter = EnsureUniqueKey(category.Parameter, "cat", categoryKeys);
                 foreach (var pose in category.poses)
                 {
-                    var p = GetParameter(pose);
-                    ps.Remove(p);
+                    pose.Parameter = EnsureUniqueKey(pose.Parameter, "pose", usedPoseKeys);
+                    var p = pose.Parameter;
+                    poseKeys.Remove(p);
                     _thumbnails.TryAdd(p, null);
                     _lastClips.TryAdd(p, null);
+                    _animationWarm.TryAdd(p, "");
                     _foldout.TryAdd(p, false);
                 }
-                var c = GetParameter(category);
+                var c = category.Parameter;
                 _foldout.TryAdd(c, true);
             }
 
-            foreach (var p in ps)
+            foreach (var p in poseKeys)
             {
                 if (_thumbnails.ContainsKey(p))
                     _thumbnails.Remove(p);
                 if (_lastClips.ContainsKey(p))
                     _lastClips.Remove(p);
+                if (_animationWarm.ContainsKey(p))
+                    _animationWarm.Remove(p);
                 if (_foldout.ContainsKey(p))
                     _foldout.Remove(p);
             }
@@ -196,16 +222,6 @@ namespace com.hhotatea.avatar_pose_library.editor
             BuildGuiContent();
             EnsureInitialData();
             SyncLibraryTags();
-
-            foreach (var category in Data.categories)
-            {
-                foreach (var pose in category.poses)
-                {
-                    // パラメーターの初期化。
-                    pose.Parameter = "";
-                }
-                category.Parameter = "";
-            }
 
             // 初期化時に、タグを合わせる
             SyncGlobalToggles(Data.name);
@@ -510,6 +526,7 @@ namespace com.hhotatea.avatar_pose_library.editor
                     var b = Data.categories[newIndex].Parameter;
                     Data.categories[oldIndex].Parameter = b;
                     Data.categories[newIndex].Parameter = a;
+                    (_poseLists[oldIndex], _poseLists[newIndex]) = (_poseLists[newIndex], _poseLists[oldIndex]);
                 },
 
                 onAddCallback = l => Apply("Add Category", () =>
@@ -709,6 +726,7 @@ namespace com.hhotatea.avatar_pose_library.editor
                             poses = new List<PoseEntry>()
                         });
                     });
+                    _poseLists.Insert(catIdx + 1, null);
                 });
 
                 menu.AddItem(_deleteCategoryMenu, false, () =>
@@ -717,6 +735,7 @@ namespace com.hhotatea.avatar_pose_library.editor
                     {
                         Data.categories.RemoveAt(catIdx);
                     });
+                    if (catIdx < _poseLists.Count) _poseLists.RemoveAt(catIdx);
                 });
 
                 menu.ShowAsContext();
@@ -1132,14 +1151,20 @@ namespace com.hhotatea.avatar_pose_library.editor
 
                 Apply("Paste category", () =>
                 {
+                    var currentParameter = Data.categories[catIdx].Parameter;
                     if (asNew)
                     {
+                        ResetTransientParameters(newCat);
                         Data.categories.Insert(catIdx + 1, newCat);
+                        _poseLists.Insert(catIdx + 1, null);
 
                     }
                     else
                     {
+                        ResetTransientParameters(newCat);
+                        newCat.Parameter = currentParameter;
                         Data.categories[catIdx] = newCat;
+                        if (catIdx < _poseLists.Count) _poseLists[catIdx] = null;
                     }
                 });
             }
@@ -1177,6 +1202,7 @@ namespace com.hhotatea.avatar_pose_library.editor
                 {
                     if (asNew)
                     {
+                        newPose.Parameter = null;
                         Data.categories[catIdx].poses.Insert(poseIdx + 1, newPose);
 
                         // 開いた状態で張り付ける
@@ -1185,6 +1211,7 @@ namespace com.hhotatea.avatar_pose_library.editor
                     else
                     {
                         var foldout = GetFoldoutBuffer(Data.categories[catIdx].poses[poseIdx]);
+                        newPose.Parameter = Data.categories[catIdx].poses[poseIdx].Parameter;
                         Data.categories[catIdx].poses[poseIdx] = newPose;
 
                         // 開いた状態で張り付ける
@@ -1219,6 +1246,18 @@ namespace com.hhotatea.avatar_pose_library.editor
                 return JsonType.Pose;
             }
             return JsonType.None;
+        }
+
+        private static void ResetTransientParameters(PoseCategory category)
+        {
+            category.Parameter = null;
+            if (category.poses == null) return;
+
+            foreach (var pose in category.poses)
+            {
+                if (pose == null) continue;
+                pose.Parameter = null;
+            }
         }
 
         void MenuHelper(GenericMenu menu, string parent, string label, Action onSelect, bool selected)
