@@ -1,8 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Reflection;
-using System.Reflection.Emit;
 using com.hhotatea.avatar_pose_library.editor;
 using UnityEngine;
 using UnityEditor;
@@ -62,7 +59,6 @@ namespace com.hhotatea.avatar_pose_library.logic
             var curves = AnimationUtility.GetCurveBindings(anim);
             foreach (var binding in curves)
             {
-                var c = AnimationUtility.GetEditorCurve(anim, binding);
                 if (binding.propertyName == "MotionT.y")
                 {
                     return BuildMotionLevel_Motion(anim, level);
@@ -140,11 +136,16 @@ namespace com.hhotatea.avatar_pose_library.logic
             foreach (var binding in curves)
             {
                 var c = AnimationUtility.GetEditorCurve(anim, binding);
-                if (c.keys.Length == 0) continue;
-                if (c.keys.Any(
-                        k => Math.Abs(k.value - c.keys[0].value) > 0.01f))
+                var keys = c.keys;
+                if (keys.Length == 0) continue;
+
+                var firstValue = keys[0].value;
+                for (var i = 1; i < keys.Length; i++)
                 {
-                    return true;
+                    if (Math.Abs(keys[i].value - firstValue) > 0.01f)
+                    {
+                        return true;
+                    }
                 }
             }
 
@@ -195,7 +196,7 @@ namespace com.hhotatea.avatar_pose_library.logic
                 if(oldCurve.keys.Length == 0) continue;
                 newCurve.AddKey(0f, oldCurve[0].value);
                 newCurve.AddKey(DynamicVariables.Settings.motionLong, oldCurve[0].value);
-                if (HumanTrait.MuscleName.Contains(binding.propertyName))
+                if (Array.IndexOf(HumanTrait.MuscleName, binding.propertyName) >= 0)
                 {
                     float t = DynamicVariables.Settings.motionDuration;
                     while (t < DynamicVariables.Settings.motionLong)
@@ -250,12 +251,14 @@ namespace com.hhotatea.avatar_pose_library.logic
             foreach (var binding in curves)
             {
                 var curve = AnimationUtility.GetEditorCurve(anim, binding);
-                float minValue = curve.keys.OrderByDescending(k => k.time).Last().value;
-                float maxValue = curve.keys.OrderByDescending(k => k.time).First().value;
-                
-                
+                var keys = curve.keys;
+                if (keys.Length == 0)
+                {
+                    continue;
+                }
+
                 var c = new AnimationCurve();
-                c.AddKey(0f, Mathf.Lerp(minValue,maxValue,time));
+                c.AddKey(0f, Mathf.Lerp(keys[0].value, keys[keys.Length - 1].value, time));
                 result.SetCurve(binding.path, binding.type, binding.propertyName, c);
             }
 
@@ -421,6 +424,7 @@ namespace com.hhotatea.avatar_pose_library.logic
             if (root == null || anims == null) return result;
 
             var defaultValueCache = new Dictionary<CurveKey, float>();
+            var addedCurves = new HashSet<CurveKey>();
 
             foreach (var anim in anims)
             {
@@ -436,6 +440,11 @@ namespace com.hhotatea.avatar_pose_library.logic
 
                     // rootにおける現在のValueを取得
                     var key = new CurveKey(binding.path, binding.type, binding.propertyName);
+                    if (!addedCurves.Add(key))
+                    {
+                        continue;
+                    }
+
                     if (!defaultValueCache.TryGetValue(key, out var v))
                     {
                         v = GetDefaultValue(root, binding.path, binding.type, binding.propertyName);

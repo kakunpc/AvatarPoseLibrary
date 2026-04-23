@@ -1,5 +1,11 @@
 {
   "dependencies": {
+    "com.anatawa12.apple-silicon-harmony": {
+      "version": "file:com.anatawa12.apple-silicon-harmony",
+      "depth": 0,
+      "source": "embedded",
+      "dependencies": {}
+    },
     "com.hhotatea.avatar-pose-library": {
       "version": "file:com.hhotatea.avatar-pose-library",
       "depth": 0,
@@ -197,6 +203,14 @@
       "source": "embedded",
       "dependencies": {
         "com.unity.nuget.newtonsoft-json": "2.0.2"
+      }
+    },
+    "com.vrchat.core.vpm-resolver": {
+      "version": "file:com.vrchat.core.vpm-resolver",
+      "depth": 0,
+      "source": "embedded",
+      "dependencies": {
+        "com.unity.nuget.newtonsoft-json": "3.0.2"
       }
     },
     "com.vrchat.demo-template": {

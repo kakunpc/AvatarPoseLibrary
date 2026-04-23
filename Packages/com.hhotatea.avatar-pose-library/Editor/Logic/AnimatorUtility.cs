@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using UnityEditor;
 using UnityEditor.Animations;
 using VRC.SDKBase;
@@ -97,7 +96,7 @@ namespace com.hhotatea.avatar_pose_library.logic
                 parameter = param,
                 }
             };
-            return CreateLoopTransition(state,param);
+            return loopTransition;
         }
         
         public static AnimatorStateTransition CreateLoopTransition(AnimatorState state,string param)
@@ -180,11 +179,19 @@ namespace com.hhotatea.avatar_pose_library.logic
         static AnimationClip CreateResetAnim(AvatarPoseData data, GameObject root)
         {
             // リセットアニメーションの生成
-            var anims = data.
-                categories.SelectMany( c => 
-                c.poses.Select( p => 
-                p.animationClip)).ToArray();
-            return MotionBuilder.ResetAnimation(root,anims);
+            var anims = new List<AnimationClip>(data.PoseCount);
+            foreach (var category in data.categories)
+            {
+                if (category?.poses == null) continue;
+                foreach (var pose in category.poses)
+                {
+                    if (pose?.animationClip != null)
+                    {
+                        anims.Add(pose.animationClip);
+                    }
+                }
+            }
+            return MotionBuilder.ResetAnimation(root, anims.ToArray());
         }
         public static bool IsIncludeVRCShapeKey(AnimationClip anim)
         {

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using UnityEngine;
 using VRC.SDK3.Avatars.ScriptableObjects;
 using System.Security.Cryptography;
@@ -81,16 +80,65 @@ namespace com.hhotatea.avatar_pose_library.model {
 
         // システムが使用
         public string Guid { get; set; }
-        public List<string> Parameters =>
-            categories.SelectMany (c => {
-                return c.poses.Select (p => p.Parameter);
-            }).Distinct ().ToList ();
+        List<string> _parameters;
+        public List<string> Parameters
+        {
+            get
+            {
+                if (_parameters != null)
+                {
+                    return _parameters;
+                }
 
-        public int PoseCount => categories.Sum(cat => cat.poses.Count);
-        public bool EnableAudioMode =>
-            categories.Any(
-                e => e.poses.Any(
-                    e => e.audioClip != null));
+                var parameters = new List<string>();
+                var seen = new HashSet<string>();
+                foreach (var category in categories)
+                {
+                    if (category?.poses == null) continue;
+                    foreach (var pose in category.poses)
+                    {
+                        var parameter = pose?.Parameter;
+                        if (string.IsNullOrEmpty(parameter) || !seen.Add(parameter)) continue;
+                        parameters.Add(parameter);
+                    }
+                }
+
+                _parameters = parameters;
+                return _parameters;
+            }
+        }
+
+        public int PoseCount
+        {
+            get
+            {
+                var count = 0;
+                foreach (var category in categories)
+                {
+                    count += category?.poses?.Count ?? 0;
+                }
+                return count;
+            }
+        }
+
+        public bool EnableAudioMode
+        {
+            get
+            {
+                foreach (var category in categories)
+                {
+                    if (category?.poses == null) continue;
+                    foreach (var pose in category.poses)
+                    {
+                        if (pose?.audioClip != null)
+                        {
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            }
+        }
 
         /// <summary>
         /// パラメーターの最適化
@@ -101,6 +149,7 @@ namespace com.hhotatea.avatar_pose_library.model {
             int paramCount = 999;
             int paramIndex = 1;
             string paramName = "";
+            _parameters = null;
             foreach (var category in categories) {
                 foreach (var pose in category.poses) {
                     if (paramCount > ConstVariables.MaxAnimationState) {
@@ -124,43 +173,59 @@ namespace com.hhotatea.avatar_pose_library.model {
         /// <param name="data"></param>
         /// <returns></returns>
         public static List<AvatarPoseData> Combine (AvatarPoseData[] data) {
-            var result = new List<AvatarPoseData> ();
-            var ps = data.Select (d => d.name).Distinct ().ToArray ();
-            foreach (var t in ps) {
-                var apd = new AvatarPoseData ();
-                apd.name = t;
-                foreach (var d in data) {
-                    if (d.name != apd.name) continue;
-                    if (d.target != null) continue;
-                    if(!apd.thumbnail)
-                    {
-                        // 変数の同期
-                        apd.thumbnail = d.thumbnail;
-                        apd.enableHeightParam = d.enableHeightParam;
-                        apd.enableSpeedParam = d.enableSpeedParam;
-                        apd.enableMirrorParam = d.enableMirrorParam;
-                        apd.enableTrackingParam = d.enableTrackingParam;
-                        apd.enableDeepSync = d.enableDeepSync;
-                        apd.enablePoseSpace = d.enablePoseSpace;
-                        apd.enableUseCache = d.enableUseCache;
-                        apd.enableAutoResetAnim = d.enableAutoResetAnim;
-                        apd.writeDefaultType = d.writeDefaultType;
-                        apd.enableLocomotionAnimator = d.enableLocomotionAnimator;
-                        apd.enableFxAnimator = d.enableFxAnimator;
-                    }
-                    apd.categories.AddRange(d.categories);
+            var result = new List<AvatarPoseData>();
+            var merged = new Dictionary<string, AvatarPoseData>();
+
+            foreach (var source in data)
+            {
+                if (source == null) continue;
+
+                if (source.target != null)
+                {
+                    source.UpdateParameter();
+                    result.Add(source);
+                    continue;
                 }
 
-                if (apd.categories.Count > 0) {
-                    apd.UpdateParameter ();
-                    result.Add (apd);
+                var key = source.name ?? string.Empty;
+                if (!merged.TryGetValue(key, out var target))
+                {
+                    target = new AvatarPoseData
+                    {
+                        name = source.name
+                    };
+                    merged.Add(key, target);
+                }
+
+                if (!target.thumbnail)
+                {
+                    // 変数の同期
+                    target.thumbnail = source.thumbnail;
+                    target.enableHeightParam = source.enableHeightParam;
+                    target.enableSpeedParam = source.enableSpeedParam;
+                    target.enableMirrorParam = source.enableMirrorParam;
+                    target.enableTrackingParam = source.enableTrackingParam;
+                    target.enableDeepSync = source.enableDeepSync;
+                    target.enablePoseSpace = source.enablePoseSpace;
+                    target.enableUseCache = source.enableUseCache;
+                    target.enableAutoResetAnim = source.enableAutoResetAnim;
+                    target.writeDefaultType = source.writeDefaultType;
+                    target.enableLocomotionAnimator = source.enableLocomotionAnimator;
+                    target.enableFxAnimator = source.enableFxAnimator;
+                }
+
+                if (source.categories != null && source.categories.Count > 0)
+                {
+                    target.categories.AddRange(source.categories);
                 }
             }
 
-            foreach (var apd in data) {
-                if (apd.target == null) continue;
-                apd.UpdateParameter ();
-                result.Add (apd);
+            foreach (var pair in merged)
+            {
+                var apd = pair.Value;
+                if (apd.categories.Count == 0) continue;
+                apd.UpdateParameter();
+                result.Add(apd);
             }
 
             return result;

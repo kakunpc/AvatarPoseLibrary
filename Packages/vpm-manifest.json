@@ -14,6 +14,9 @@
     },
     "nadena.dev.ndmf": {
       "version": "1.5.0"
+    },
+    "com.anatawa12.apple-silicon-harmony": {
+      "version": "0.1.0"
     }
   },
   "locked": {
@@ -24,7 +27,7 @@
     "vrchat.blackstartx.gesture-manager": {
       "version": "3.9.4",
       "dependencies": {
-        "com.vrchat.avatars": ">=3.5.2 < 3.9.X"
+        "com.vrchat.avatars": ">=3.5.2 <3.9.X"
       }
     },
     "nadena.dev.modular-avatar": {
@@ -46,6 +49,10 @@
     },
     "nadena.dev.ndmf": {
       "version": "1.5.0",
+      "dependencies": {}
+    },
+    "com.anatawa12.apple-silicon-harmony": {
+      "version": "0.1.0",
       "dependencies": {}
     }
   }

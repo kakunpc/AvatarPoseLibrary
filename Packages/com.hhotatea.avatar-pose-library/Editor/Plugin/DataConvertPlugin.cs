@@ -10,6 +10,7 @@ using UnityEngine;
 using VRC.SDK3.Avatars.Components;
 using UnityEditor.Animations;
 using UnityEditor.VersionControl;
+using System.Collections.Generic;
 using AnimatorUtility = com.hhotatea.avatar_pose_library.logic.AnimatorUtility;
 
 [assembly : ExportsPlugin (typeof (DataConvertPlugin))]
@@ -22,6 +23,16 @@ namespace com.hhotatea.avatar_pose_library.editor {
                 .BeforePlugin ("nadena.dev.modular-avatar")
                 .Run ("AvatarPose: Data Converting...", ctx => {
                     var settings = ctx.AvatarRootObject.GetComponentsInChildren<AvatarPoseLibrary> ();
+                    var rootsByName = new Dictionary<string, AvatarPoseLibrary>();
+                    foreach (var setting in settings)
+                    {
+                        if (setting == null || setting.data == null) continue;
+                        var name = setting.data.name ?? string.Empty;
+                        if (!rootsByName.ContainsKey(name))
+                        {
+                            rootsByName.Add(name, setting);
+                        }
+                    }
 
                     // ターゲット未指定のデータを統合して処理
                     var combinedData = AvatarPoseData.Combine (
@@ -30,7 +41,7 @@ namespace com.hhotatea.avatar_pose_library.editor {
 
                     foreach (var d in combinedData) {
                         var go = new GameObject (d.Guid);
-                        var root = settings.FirstOrDefault (e => e.data.name == d.name);
+                        rootsByName.TryGetValue(d.name ?? string.Empty, out var root);
                         go.transform.SetParent (root?.transform ?? ctx.AvatarRootObject.transform);
 
                         var assets = GetAssetCache(d, d.enableUseCache);
